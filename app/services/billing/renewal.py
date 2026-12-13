@@ -110,11 +110,12 @@ async def apply_panel_user_renewal(
     if reset_usage:
         await api.reset_user_data_usage_by_id(user_id=panel_userid, token=panel.cookie)
 
+    target_expire = plan_duration_to_expire(plan.duration)
     await api.modify_user_by_id(
         user_id=panel_userid,
         user=UserModify(
             data_limit=new_hajm,
-            expire=plan_duration_to_expire(plan.duration),
+            expire=target_expire,
             data_limit_reset_strategy=reset_strategy,
             # Keep consistent with the purchase flow: send None (not 0) for unlimited.
             # The bridge (3x-ui) clears subscriptions when limitHwid > 0; 0 vs None matters.
@@ -122,6 +123,37 @@ async def apply_panel_user_renewal(
         ),
         token=panel.cookie,
     )
+
+    # Post-write verification (3x-ui handoff 2026-12-13): the bridge once returned
+    # {"success": true} while silently NOT changing expire — a 59-day renewal failed
+    # with no error. A PUT that "succeeded" is not proof: read the user back once and
+    # compare. Mismatch raises, which makes the caller refund the wallet debit.
+    verified = await api.get_user_by_id(user_id=panel_userid, token=panel.cookie)
+    actual_expire = getattr(verified, "expire", None)
+    if actual_expire is None:
+        actual_expire = getattr(verified, "expire_at", None)
+    # The SDK models expire as Optional[Union[datetime, int]]; normalize to unix seconds.
+    if hasattr(actual_expire, "timestamp"):
+        try:
+            actual_expire_int = int(actual_expire.timestamp())
+        except (TypeError, ValueError, OSError):
+            actual_expire_int = None
+    else:
+        try:
+            actual_expire_int = int(actual_expire)
+        except (TypeError, ValueError):
+            actual_expire_int = None
+    # Tolerate clock/second rounding: the panel may normalize the timestamp.
+    if actual_expire_int is None or abs(actual_expire_int - int(target_expire)) > 60:
+        logger.error(
+            "Renewal NOT applied: user=%s expected_expire=%s actual_expire=%s",
+            panel_userid,
+            target_expire,
+            actual_expire,
+        )
+        raise RuntimeError(
+            f"panel did not apply renewal (expire {actual_expire} != {target_expire})"
+        )
 
     return new_hajm
 
