@@ -1,13 +1,18 @@
-# PasarguardBot
+# mrphon3-vpnbot
 
-[![Python](https://img.shields.io/badge/Python-3.14-blue?logo=python&logoColor=white)](https://www.python.org/)
-[![License](https://img.shields.io/badge/License-AGPL--3.0%20%2B%20Commons%20Clause-orange)](LICENSE)
-[![Telethon](https://img.shields.io/badge/Telethon-1.44+-0088cc?logo=telegram)](https://github.com/LonamiWebs/Telethon)
-[![Docs](https://img.shields.io/badge/Docs-GitHub%20Pages-blue?logo=github)](https://amirkenzo.github.io/PasarguardBot/)
+> **Fork of [AmirKenzo/PasarguardBot](https://github.com/AmirKenzo/PasarguardBot) v3.4.0** (AGPL-3.0 + Commons Clause) — maintained for private use by the MRPHON3 team.
+> The original project name and logo belong to their authors; this fork uses only the code, not the branding.
 
-ربات فروش وی‌پی‌ان مبتنی بر پنل [پاسارگارد پنل](https://github.com/PasarGuard/panel).
+Self-hosted VPN sales bot, built on the [PasarGuard panel](https://github.com/PasarGuard/panel).
 
-**[مستندات کامل (فارسی)](https://amirkenzo.github.io/PasarguardBot/)**
+## Our changes vs upstream v3.4.0
+
+- **`fix(panel-errors)`** — bridge 422 is "invalid username", not "duplicate"; Persian error messages for every panel failure; wallet refund on any post-debit failure; `hwid_limit=None` on renewal; referral banner default text.
+- **`fix(renewal)`** — post-write verification: after `PUT` the bot reads the user back and compares `expire`; if the panel lied about success, the wallet debit is refunded.
+- CI image published to `ghcr.io/hrgh3d/mrphon3-vpnbot`.
+
+---
+
 
 > [!IMPORTANT]
 > **این ربات کاملا رایگان است.** اگر کسی آن را به شما فروخته، کلاهبرداری شده‌اید.
