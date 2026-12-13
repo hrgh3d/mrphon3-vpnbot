@@ -33,7 +33,7 @@ _MISSING = object()
 def _body_text(exc: HTTPStatusError) -> str:
     try:
         return (exc.response.text or "")[:500].lower()
-    except Exception:  # noqa: BLE001 - body may be unreadable
+    except Exception:
         return ""
 
 

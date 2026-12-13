@@ -29,7 +29,7 @@ def env(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         return "cfg_user"
 
     async def get_panel(self, code: int):
-        return SimpleNamespace(base_url="https://panel.invalid", cookie="c")
+        return SimpleNamespace(base_url="https://panel.invalid", cookie="c", code=1)
 
     async def groups(panel):
         return []
@@ -87,10 +87,15 @@ def test_insufficient_balance_creates_nothing(env: SimpleNamespace) -> None:
 
 
 def test_panel_failure_refunds_the_charge(env: SimpleNamespace) -> None:
+    """Panel failure must refund AND return an error to the caller (no silent raise).
+
+    Before the fix: the exception propagated after the debit, so the customer's money
+    was returned but they never saw a message ("dead button"). Now the flow refunds,
+    notifies, and returns (False, "panel_error").
+    """
     env.balance = PRICE
     env.panel_error = RuntimeError("panel down")
-    with pytest.raises(RuntimeError):
-        _buy()
+    assert _buy() == (False, "panel_error")
     assert env.panel_calls == 1
     assert env.refunds == [PRICE]
     assert env.balance == PRICE
