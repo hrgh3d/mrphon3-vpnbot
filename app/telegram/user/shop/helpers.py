@@ -31,6 +31,7 @@ from app.services.billing.direct_pay_store import KIND_VPN
 from app.services.billing.referral_rewards import process_referral_reward_payout
 from app.services.billing.sticky_discount import discounted_price, get_sticky_discount
 from app.services.panels.api_client import PasarguardAPI
+from app.services.panels.errors import panel_error_message
 from app.services.panels.auth import fetch_panel_groups_with_auth
 from app.services.panels.config_links import get_selected_single_config_links_text
 from app.services.panels.custom_buy import build_custom_buy_plan, is_custom_plan_id
@@ -488,9 +489,11 @@ async def create_vpn_purchase_for_user(
     try:
         added_user = await PasarguardAPI(panel.base_url).add_user(user=new_user, token=panel.cookie)
     except Exception as e:
+        # Wallet was debited before the call: refund unconditionally first.
         await update_Money(user_id=user_id, Money=int(amount))
         if discount_code:
             await DiscountCodeManager().release_discount_use(discount_code)
+        logger.warning("add_user failed user=%s panel=%s username=%s: %s", user_id, panel.code, username, e)
         if isinstance(e, HTTPStatusError) and is_panel_username_conflict(e):
             if event is not None:
                 await handle_buy_username_conflict(event, username)
@@ -501,7 +504,18 @@ async def create_vpn_purchase_for_user(
                     buttons=await bhome_buttons(user_id, lang),
                 )
             return False, "username_conflict"
-        raise
+        # Any other panel/network failure (500/timeout/401/422...): money is already
+        # refunded — tell the customer instead of dying silently and leaving the
+        # button stuck with no feedback (retail bug class, fixed 2026-12-13).
+        msg = panel_error_message(e)
+        try:
+            if event is not None:
+                await event.respond(msg, buttons=await bhome_buttons(user_id, lang))
+            else:
+                await Kenzo.send_message(user_id, msg, buttons=await bhome_buttons(user_id, lang))
+        except Exception as notify_error:  # never mask the original failure
+            logger.error("failed to notify user %s about panel error: %s", user_id, notify_error)
+        return False, "panel_error"
 
     creation_time = time.time() - start_time
     if creation_time < 1:

@@ -35,7 +35,8 @@ logger = get_logger(__name__)
 USERNAME_CHECK_FAILED = "خطا در بررسی نام کانفیگ در پنل؛ لطفاً دوباره تلاش کنید."
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_]{1,30}[A-Za-z0-9]$")
-PANEL_USERNAME_CONFLICT_CODES = frozenset((400, 409, 422))
+# Deprecated: use app.services.panels.errors — 422 is "invalid username", not a duplicate.
+PANEL_USERNAME_CONFLICT_CODES = frozenset((409,))
 
 
 @dataclass(slots=True)
@@ -59,8 +60,11 @@ def resolve_panel_group_ids(panel: Any, groups_resp: GroupsResponse) -> list[int
     return [int(group.id) for group in groups if getattr(group, "id", None) is not None]
 
 
+from app.services.panels.errors import is_duplicate_username_error, panel_error_message
+
+
 def is_panel_username_conflict(exc: BaseException) -> bool:
-    return isinstance(exc, HTTPStatusError) and exc.response.status_code in PANEL_USERNAME_CONFLICT_CODES
+    return is_duplicate_username_error(exc)
 
 
 class WebAppPurchaseService:
@@ -224,9 +228,10 @@ class WebAppPurchaseService:
         try:
             added_user = await api.add_user(user=new_user, token=panel.cookie)
         except Exception as e:
-            if is_panel_username_conflict(e):
-                return {"ok": False, "error": "این نام کانفیگ قبلاً در پنل ساخته شده است."}
-            raise
+            # Never bubble a raw panel error to the web layer: users got no message
+            # and the button appeared dead (retail incident class, fixed 2026-12-13).
+            logger.warning("webapp add_user failed user=%s panel=%s: %s", user_id, panel.code, e)
+            return {"ok": False, "error": panel_error_message(e)}
 
         creation_time = time.time() - start_time
         subscription_url = added_user.subscription_url

@@ -116,7 +116,9 @@ async def apply_panel_user_renewal(
             data_limit=new_hajm,
             expire=plan_duration_to_expire(plan.duration),
             data_limit_reset_strategy=reset_strategy,
-            hwid_limit=ip_limit if ip_limit > 0 else 0,
+            # Keep consistent with the purchase flow: send None (not 0) for unlimited.
+            # The bridge (3x-ui) clears subscriptions when limitHwid > 0; 0 vs None matters.
+            hwid_limit=ip_limit if ip_limit > 0 else None,
         ),
         token=panel.cookie,
     )

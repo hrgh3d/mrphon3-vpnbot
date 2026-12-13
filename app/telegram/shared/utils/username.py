@@ -5,6 +5,7 @@ from httpx import HTTPStatusError
 
 from app.logger import get_logger
 from app.services.panels.api_client import PasarguardAPI
+from app.services.panels.errors import is_duplicate_username_error
 from app.services.users.identifiers import generate_username
 from app.telegram.keyboards.buy import buy_cancel_button, buy_retry_username_button
 from app.telegram.state import set_step
@@ -15,7 +16,9 @@ logger = get_logger(__name__)
 
 USERNAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_]{1,30}[A-Za-z0-9]$")
 
-PANEL_USERNAME_CONFLICT_CODES = frozenset((409, 400, 422))
+# Deprecated: kept for backwards-compat imports. Real check lives in
+# app.services.panels.errors (409 only, plus 400-with-hint for PasarGuard; 422 = invalid, NOT duplicate)
+PANEL_USERNAME_CONFLICT_CODES = frozenset((409,))
 
 
 def is_valid_username(name: str) -> bool:
@@ -65,7 +68,7 @@ async def username_check_failed_text() -> str:
 
 
 def is_panel_username_conflict(exc: BaseException) -> bool:
-    return isinstance(exc, HTTPStatusError) and exc.response.status_code in PANEL_USERNAME_CONFLICT_CODES
+    return is_duplicate_username_error(exc)
 
 
 async def handle_buy_username_conflict(event, username: str) -> None:
