@@ -136,12 +136,12 @@ async def apply_panel_user_renewal(
     if hasattr(actual_expire, "timestamp"):
         try:
             actual_expire_int = int(actual_expire.timestamp())
-        except (TypeError, ValueError, OSError):
+        except TypeError, ValueError, OSError:
             actual_expire_int = None
     else:
         try:
             actual_expire_int = int(actual_expire)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             actual_expire_int = None
     # Tolerate clock/second rounding: the panel may normalize the timestamp.
     if actual_expire_int is None or abs(actual_expire_int - int(target_expire)) > 60:
@@ -151,9 +151,7 @@ async def apply_panel_user_renewal(
             target_expire,
             actual_expire,
         )
-        raise RuntimeError(
-            f"panel did not apply renewal (expire {actual_expire} != {target_expire})"
-        )
+        raise RuntimeError(f"panel did not apply renewal (expire {actual_expire} != {target_expire})")
 
     return new_hajm
 
