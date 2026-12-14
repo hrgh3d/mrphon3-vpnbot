@@ -9,8 +9,7 @@ find (a rendered button with no registered handler):
 
 * every rendered callback prefix is in ``SERVICE_CALLBACK_PREFIXES`` or is one
   of the explicit extras handled by ``service_callback_filter``;
-* the guarded prefixes always carry the service code in ``parts[1]`` as a digit
-  (the guard keys off that);
+* guarded callbacks carry a non-empty service code in ``parts[1]`` (codes may be alphanumeric);
 * ``group_durations`` produces values that survive ``int()`` in the handler;
 * ``no_compatible_plans`` has a registered handler (regression test).
 """
@@ -26,8 +25,7 @@ from app.telegram.user.services.helpers import SERVICE_CALLBACK_PREFIXES, group_
 
 APP = Path(__file__).resolve().parents[5] / "app"
 
-# Rendered by services/helpers.py ``generate_volume_buttons_tamdid`` /
-# duration buttons; the handler reads ``parts[1]`` as a digit.
+# These callbacks carry a service identifier in ``parts[1]``; service codes may be alphanumeric.
 GUARDED_PREFIXES = (
     "othersSubLinks:",
     "showClients:",

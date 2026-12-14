@@ -99,8 +99,8 @@ def _extract_service_code_from_callback(data: str) -> str | None:
     ):
         if data.startswith(prefix):
             parts = data.split(":")
-            if len(parts) >= 2 and str(parts[1]).isdigit():
-                return parts[1]
+            if len(parts) >= 2 and str(parts[1]).strip():
+                return str(parts[1]).strip()
     for pattern in (
         r"^TamdidVPN_(.+)$",
         r"^ChangeLink:[^:]+:(.+)$",
@@ -173,15 +173,12 @@ def _user_service_button_allowed(
             and panel_button_enabled(panel, "btn_zaman")
             and panel_has_time_plans(panel)
         )
+    # Individual configuration delivery is now a dedicated, always-visible
+    # user action, not part of the optional "other links" feature switch.
+    if data.startswith("get_single_links:"):
+        return True
     if any(
-        data.startswith(prefix)
-        for prefix in (
-            "showSubLink:",
-            "NextSubLinks:",
-            "PrevSubLinks:",
-            "get_single_links:",
-            "get_xhttp_links:",
-        )
+        data.startswith(prefix) for prefix in ("showSubLink:", "NextSubLinks:", "PrevSubLinks:", "get_xhttp_links:")
     ):
         return bool(settings.other_links_mode and panel_button_enabled(panel, "btn_other_links"))
     if data.startswith("UsageChartDay:"):
