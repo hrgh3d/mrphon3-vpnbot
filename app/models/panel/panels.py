@@ -162,6 +162,7 @@ class PanelSettingsResponse(PanelResponse):
     reseller_buttons: PanelResellerButtonSettingsPayload = Field(default_factory=PanelResellerButtonSettingsPayload)
     volume_plans: list[PanelVolumeUpgradePlanPayload] = Field(default_factory=list)
     time_plans: list[PanelTimeUpgradePlanPayload] = Field(default_factory=list)
+    display_order: int | None = None
 
 
 class PanelSettingsSaveRequest(PanelRequest):
@@ -176,6 +177,7 @@ class PanelSettingsSaveRequest(PanelRequest):
     reseller_buttons: PanelResellerButtonSettingsPayload | None = None
     volume_plans: list[PanelVolumeUpgradePlanPayload] | None = Field(None, max_length=50)
     time_plans: list[PanelTimeUpgradePlanPayload] | None = Field(None, max_length=50)
+    display_order: int | None = Field(None, ge=1, le=9999, description="Buy-menu position; send null to clear")
 
 
 class PanelStatusResponse(PanelResponse):

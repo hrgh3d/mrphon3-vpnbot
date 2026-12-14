@@ -80,6 +80,8 @@ FEATURE_SALES = "sales"
 FEATURE_RESELLER_BUTTONS = "reseller_buttons"
 FEATURE_CUSTOM_BUY = "custom_buy"
 FEATURE_RESELLER_CAPACITY = "reseller_user_capacity"
+FEATURE_DISPLAY_ORDER = "display_order"
+MAX_DISPLAY_ORDER = 9999
 
 DEFAULT_FEATURE_SALES: dict[str, bool] = {
     "shop_enabled": True,
@@ -176,6 +178,39 @@ def feature_settings(panel) -> dict[str, Any]:
 def panel_service_upgrade(panel) -> dict[str, Any]:
     namespace = feature_settings(panel).get(FEATURE_SERVICE_UPGRADE)
     return namespace if isinstance(namespace, dict) else {}
+
+
+def parse_display_order(value: Any) -> int | None:
+    """``None`` means "not set"; stored values are clamped to a sane 1..MAX range."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = int(value)
+    except TypeError, ValueError:
+        return None
+    return min(max(number, 1), MAX_DISPLAY_ORDER)
+
+
+def panel_display_order(panel) -> int | None:
+    """Admin-chosen position of a panel in buy menus; ``None`` when unset (falls back to row order)."""
+    return parse_display_order(feature_settings(panel).get(FEATURE_DISPLAY_ORDER))
+
+
+def set_display_order_in_feature_settings(feature: dict[str, Any], value: Any) -> dict[str, Any]:
+    """Write (or clear, when ``None``) the panel's display order inside a feature_settings dict."""
+    order = parse_display_order(value)
+    if order is None:
+        feature.pop(FEATURE_DISPLAY_ORDER, None)
+    else:
+        feature[FEATURE_DISPLAY_ORDER] = order
+    return feature
+
+
+def sort_panels_by_display_order(panels: list[Any]) -> list[Any]:
+    """Stable sort: panels with a display_order come first (lowest number first), the rest keep row order."""
+    indexed = list(enumerate(panels))
+    indexed.sort(key=lambda item: (panel_display_order(item[1]) is None, panel_display_order(item[1]) or 0, item[0]))
+    return [panel for _, panel in indexed]
 
 
 def panel_sales_settings(panel) -> dict[str, bool]:
@@ -459,6 +494,7 @@ def apply_feature_settings_patch(
     reseller_buttons: dict[str, Any] | None = None,
     volume_plans: list[dict[str, Any]] | None = None,
     time_plans: list[dict[str, Any]] | None = None,
+    display_order: Any = ...,
 ) -> dict[str, Any]:
 
     feature = feature_settings(panel)
@@ -472,6 +508,8 @@ def apply_feature_settings_patch(
         update_reseller_capacity_in_feature_settings(feature, **reseller_capacity)
     if reseller_buttons:
         feature[FEATURE_RESELLER_BUTTONS] = {**panel_reseller_button_settings_from_feature(feature), **reseller_buttons}
+    if display_order is not ...:
+        set_display_order_in_feature_settings(feature, display_order)
     return feature
 
 

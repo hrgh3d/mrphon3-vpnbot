@@ -74,6 +74,7 @@ from app.services.panels.settings import (
     panel_custom_buy_settings,
     panel_default_group_ids,
     panel_display_mode,
+    panel_display_order,
     panel_expired_grace_days,
     panel_node_prefixes,
     panel_reseller_button_settings,
@@ -295,6 +296,7 @@ async def get_panel_settings(payload: PanelCodeRequest, request: Request) -> Pan
             custom_buy=PanelCustomBuySettingsPayload(**panel_custom_buy_settings(panel)),
             reseller_capacity=PanelResellerCapacitySettingsPayload(**panel_reseller_capacity_settings(panel)),
             reseller_buttons=PanelResellerButtonSettingsPayload(**panel_reseller_button_settings(panel)),
+            display_order=panel_display_order(panel),
             volume_plans=[
                 PanelVolumeUpgradePlanPayload(id=plan["id"], storage_gb=plan["storage_gb"], price=plan["price"])
                 for plan in panel_volume_plans(panel)
@@ -342,7 +344,8 @@ async def save_panel_settings(payload: PanelSettingsSaveRequest, request: Reques
             values["renewal_settings"] = payload.renewal.model_dump(exclude_none=True)
 
         plans_changed = payload.volume_plans is not None or payload.time_plans is not None
-        if payload.sales or payload.custom_buy or payload.reseller_buttons or plans_changed:
+        order_sent = "display_order" in payload.model_fields_set
+        if payload.sales or payload.custom_buy or payload.reseller_buttons or plans_changed or order_sent:
             values["feature_settings"] = apply_feature_settings_patch(
                 panel,
                 sales=payload.sales.model_dump(exclude_none=True) if payload.sales else None,
@@ -356,6 +359,7 @@ async def save_panel_settings(payload: PanelSettingsSaveRequest, request: Reques
                 time_plans=(
                     [plan.model_dump() for plan in payload.time_plans] if payload.time_plans is not None else None
                 ),
+                display_order=payload.display_order if order_sent else ...,
             )
 
         if locations_text is not None:

@@ -12,6 +12,7 @@ from app.services.panels.settings import (
     panel_user_limit,
     parse_group_ids_value,
     resolve_panel_update_kwargs,
+    sort_panels_by_display_order,
 )
 from app.utils.formatting.conversions import as_int
 
@@ -61,7 +62,7 @@ class PanelsManager:
     async def get_all_panels(self):
         async with Session() as session:
             result = await session.execute(select(Panels))
-            return result.scalars().all()
+            return sort_panels_by_display_order(list(result.scalars().all()))
 
     async def get_all_panels_reverse(self):
         async with Session() as session:
