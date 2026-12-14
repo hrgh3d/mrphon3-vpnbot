@@ -444,6 +444,8 @@ async def start_direct_pay_manual_card(
     await clear_user(user_id)
     volume = str(payload.get("volume") or "")
     product_label = str(payload.get("product_label") or "خرید سرویس VPN")
+    duration = str(payload.get("duration") or "")
+    username = str(payload.get("username") or "")
     await asyncio.gather(
         set_data(user_id, REDIS_DIRECT_PAY_ACTIVE, "1"),
         set_data(user_id, REDIS_MABLAGH, amount),
@@ -451,6 +453,8 @@ async def start_direct_pay_manual_card(
         set_data(user_id, REDIS_DIRECT_PAY_KIND, direct_pay_store.KIND_VPN),
         set_data(user_id, "direct_pay_product_label", product_label),
         set_data(user_id, "direct_pay_volume", volume),
+        set_data(user_id, "direct_pay_duration", duration),
+        set_data(user_id, "direct_pay_username", username),
     )
 
     # Import lazily to avoid coupling the shared billing helpers to Telegram UI.

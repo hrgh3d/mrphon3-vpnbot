@@ -277,13 +277,19 @@ async def manual_card_send_channel_info(event, amount_toman: int, *, edit: bool 
     )
     text = text_template.format(**placeholders)
     if await is_direct_pay_active(event.sender_id):
-        product_label, volume = await asyncio.gather(
+        product_label, volume, duration, username = await asyncio.gather(
             get_data(event.sender_id, "direct_pay_product_label"),
             get_data(event.sender_id, "direct_pay_volume"),
+            get_data(event.sender_id, "direct_pay_duration"),
+            get_data(event.sender_id, "direct_pay_username"),
         )
         product_lines = [f"🛍 {product_label}"] if product_label else []
         if volume:
-            product_lines.append(f"📦 {volume}")
+            product_lines.append(f"📦 حجم: {volume}")
+        if duration:
+            product_lines.append(f"⏳ مدت: {duration} روز")
+        if username:
+            product_lines.append(f"🔤 نام کانفیگ: `{username}`")
         if product_lines:
             text = "\n".join(product_lines) + "\n\n" + text
     buttons = await keyboards.manual_card_channel_info_rows()

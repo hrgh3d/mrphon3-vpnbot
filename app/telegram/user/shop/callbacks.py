@@ -134,13 +134,11 @@ async def select_plan_for_buy_callback(event: events.CallbackQuery.Event):
     await set_data(event.sender_id, "gig", plan.storage)
     await set_data(event.sender_id, "selected_plan_id", plan_id)
 
-    if await start_direct_vpn_purchase(event):
-        raise events.StopPropagation
-
     panel_code = await get_data(event.sender_id, "panel")
     await PanelsManager().get_panel_by_code(code=panel_code)
 
     await set_step(event.sender_id, "enter_username")
+    await set_data(event.sender_id, "msgid_Buy", event.message_id)
     username_message = await get_bot_text(
         key="enter_username_message",
         default=DEFAULT_BOT_TEXTS["enter_username_message"],
@@ -173,6 +171,8 @@ async def generate_buy_username_callback(event: events.CallbackQuery.Event):
     except UsernameLookupError:
         await event.answer(await username_check_failed_text(), alert=True)
         raise events.StopPropagation from None
+    if await start_direct_vpn_purchase(event, username=username):
+        raise events.StopPropagation
     await _confirm_buy_username(event, username, edit=True)
     raise events.StopPropagation
 

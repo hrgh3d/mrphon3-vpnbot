@@ -183,11 +183,6 @@ async def custom_buy_input_handler(event: Message):
                 "selected_plan_id": CUSTOM_PLAN_ID,
             },
         )
-        if await start_direct_vpn_purchase(
-            event,
-            display_message_id=int(msgid) if msgid else None,
-        ):
-            raise events.StopPropagation
         await set_step(user_id, "enter_username")
         username_message = await get_bot_text(
             key="enter_username_message",
@@ -234,6 +229,8 @@ async def buy_username_message_handler(event: Message):
         )
         raise events.StopPropagation
 
+    if await start_direct_vpn_purchase(event, username=username):
+        raise events.StopPropagation
     await _confirm_buy_username(event, username, edit=False)
     raise events.StopPropagation
 

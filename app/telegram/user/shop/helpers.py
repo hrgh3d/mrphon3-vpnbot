@@ -62,8 +62,6 @@ from app.telegram.shared.keyboards.plan_buttons import build_plan_inline_button
 from app.telegram.shared.utils.logging import send_log_message
 from app.telegram.shared.utils.media import respond_with_photo_and_text, send_photo_and_text_to_user
 from app.telegram.shared.utils.username import (
-    UsernameLookupError,
-    generate_unique_username,
     handle_buy_username_conflict,
     is_panel_username_conflict,
 )
@@ -177,8 +175,13 @@ async def clear_custom_buy_session(user_id: int) -> None:
     await delete_data_many(user_id, ("custom_days", "custom_price", "custom_ip_limit"))
 
 
-async def start_direct_vpn_purchase(event, *, display_message_id: int | None = None) -> bool:
-    """Generate a username and open the manual-card payment screen for the selected plan."""
+async def start_direct_vpn_purchase(
+    event,
+    *,
+    username: str,
+    display_message_id: int | None = None,
+) -> bool:
+    """Open direct manual-card checkout after the user has chosen a config name."""
     user_id = event.sender_id
     if not await is_direct_pay_enabled():
         return False
@@ -189,13 +192,7 @@ async def start_direct_vpn_purchase(event, *, display_message_id: int | None = N
     panel = await PanelsManager().get_panel_by_code(code=panel_code)
     plan = await resolve_buy_plan_from_session(user_id)
     if not panel or gig is None or plan is None:
-        await event.answer("اطلاعات پلن کامل نیست. لطفاً دوباره پلن را انتخاب کنید.", alert=True)
-        return True
-
-    try:
-        username = await generate_unique_username(panel)
-    except UsernameLookupError:
-        message = "امکان ساخت نام کاربری خودکار نیست؛ لطفاً کمی بعد دوباره تلاش کنید."
+        message = "اطلاعات پلن کامل نیست. لطفاً دوباره پلن را انتخاب کنید."
         if hasattr(event, "answer"):
             await event.answer(message, alert=True)
         else:
@@ -215,7 +212,10 @@ async def start_direct_vpn_purchase(event, *, display_message_id: int | None = N
     )
     product_label = getattr(plan, "name", None) or "خرید سرویس VPN"
     payload = await build_vpn_payload_from_session(user_id)
-    payload.update({"product_label": product_label, "volume": volume})
+    payload.update({"product_label": product_label, "volume": volume, "duration": plan.duration})
+    if display_message_id is None and not hasattr(event, "answer"):
+        stored_message_id = await get_data(user_id, "msgid_Buy")
+        display_message_id = int(stored_message_id) if stored_message_id else None
     return await start_direct_pay_manual_card(
         event,
         amount=amount,

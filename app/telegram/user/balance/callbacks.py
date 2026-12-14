@@ -12,6 +12,7 @@ from app.services.billing.direct_pay_flow import (
     is_direct_pay_active,
     start_direct_pay_topup,
 )
+from app.services.billing.direct_pay_store import get_pending_for_user
 from app.telegram.admin.settings_payment.texts import is_auto_card_visible, is_manual_card_visible
 from app.telegram.keyboards.balance import (
     balance_flow_cancel_rows,
@@ -315,6 +316,12 @@ async def manual_card_send_photo_callback(event: events.CallbackQuery.Event):
 @bot_is_offline
 @debounce_callback()
 async def balance_flow_cancel_callback(event: events.CallbackQuery.Event):
+    # A direct purchase is a pending order, not a wallet top-up menu. Let its
+    # cancel button work even if the per-user state was cleared or got stale.
+    if await is_direct_pay_active(event.sender_id) or await get_pending_for_user(event.sender_id):
+        await return_to_home_menu(event)
+        raise events.StopPropagation
+
     if await get_step(event.sender_id) not in states.BALANCE_FLOW_CANCEL_STEPS:
         await event.answer(texts.FLOW_NOT_CANCELLABLE_ALERT, alert=True)
         raise events.StopPropagation
