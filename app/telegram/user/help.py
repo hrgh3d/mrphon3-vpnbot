@@ -52,7 +52,8 @@ async def _help_menu_text(lang: str) -> str:
 async def callback_back_to_help(event: events.CallbackQuery.Event):
     lang = await get_user_lang(event.sender_id)
     try:
-        await event.edit(_help_menu_text(lang), buttons=[*help_menu_buttons(), [home_back_button()]])
+        help_message_text = await _help_menu_text(lang)
+        await event.edit(help_message_text, buttons=[*help_menu_buttons(), [home_back_button()]])
     except MessageNotModifiedError:
         await event.answer()
     except Exception as e:
