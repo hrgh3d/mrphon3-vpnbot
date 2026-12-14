@@ -30,6 +30,7 @@ TEXT_SECTIONS = {
     "reseller": {"name": "نمایندگی", "icon": "🏢"},
     "bot_reseller": {"name": "نمایندگی ربات", "icon": "🤖"},
     "other": {"name": "سایر", "icon": "📝"},
+    "help": {"name": "راهنما و عیب‌یابی", "icon": "📚"},
     "reserved_1": {"name": "رزرو 1", "icon": "🔲"},
     "reserved_2": {"name": "رزرو 2", "icon": "🔲"},
     "reserved_3": {"name": "رزرو 3", "icon": "🔲"},
@@ -495,7 +496,6 @@ TEXT_KEYS_CONFIG = {
         },
     ],
     "other": [
-        {"key": "help_message", "title": "متن راهنما", "placeholders": {}},
         {"key": "support_message", "title": "متن پشتیبانی", "placeholders": {}},
         {"key": "advanced_settings_intro", "title": "متن تنظیمات پیشرفته", "placeholders": {}},
         {
@@ -511,6 +511,15 @@ TEXT_KEYS_CONFIG = {
                 "time": "ساعت",
             },
         },
+    ],
+    "help": [
+        {"key": "help_message", "title": "منوی اصلی راهنما", "placeholders": {}},
+        {"key": "help_android_guide", "title": "راهنمای اندروید", "placeholders": {}},
+        {"key": "help_ios_guide", "title": "راهنمای آیفون / iOS", "placeholders": {}},
+        {"key": "help_windows_guide", "title": "راهنمای ویندوز", "placeholders": {}},
+        {"key": "help_linux_guide", "title": "راهنمای لینوکس", "placeholders": {}},
+        {"key": "help_mac_guide", "title": "راهنمای مک", "placeholders": {}},
+        {"key": "help_troubleshooting_guide", "title": "راهنمای رفع مشکل اتصال", "placeholders": {}},
     ],
     "reserved_1": [],
     "reserved_2": [],

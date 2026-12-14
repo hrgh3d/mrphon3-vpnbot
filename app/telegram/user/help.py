@@ -13,7 +13,6 @@ from app import Kenzo
 from app.db.crud.keyboards import get_button_text
 from app.logger import get_logger
 from app.telegram.keyboards.common import is_keyboard_config_step
-from app.telegram.keyboards.help import get_help_buttons
 from app.telegram.keyboards.home import home_back_button
 from app.telegram.plugins import PluginContext
 from app.telegram.shared.guards.channel_gate import ensure_channel_membership
@@ -22,6 +21,13 @@ from app.telegram.shared.utils.help_download import app_download_manager, ios_ap
 from app.telegram.shared.utils.maintenance import bot_is_offline
 from app.telegram.shared.utils.rate_limit import debounce_callback
 from app.telegram.state import get_step
+from app.telegram.user.help_guide import (
+    HELP_GUIDES,
+    TROUBLESHOOTING_TEXT_KEY,
+    help_menu_buttons,
+    help_platform_buttons,
+    help_troubleshooting_buttons,
+)
 from app.telegram.user.start.helpers import get_user_lang
 from app.utils.text.bot_texts import get_bot_text
 from app.utils.text.default_texts import DEFAULT_BOT_TEXTS
@@ -33,23 +39,72 @@ MODULE_DESCRIPTION = "User help menu and app download callbacks"
 logger = get_logger(__name__)
 
 
+async def _help_menu_text(lang: str) -> str:
+    return await get_bot_text(
+        key="help_message",
+        default=DEFAULT_BOT_TEXTS["help_message"],
+        lang=lang,
+    )
+
+
 @bot_is_offline
 @debounce_callback()
 async def callback_back_to_help(event: events.CallbackQuery.Event):
     lang = await get_user_lang(event.sender_id)
     try:
-        help_message_text = await get_bot_text(
-            key="help_message",
-            default=DEFAULT_BOT_TEXTS["help_message"],
-            lang=lang,
-        )
-        dynamic_buttons = [*await get_help_buttons(event.sender_id), [home_back_button()]]
-        await event.edit(help_message_text, buttons=dynamic_buttons)
+        await event.edit(_help_menu_text(lang), buttons=[*help_menu_buttons(), [home_back_button()]])
     except MessageNotModifiedError:
         await event.answer()
     except Exception as e:
         logger.error("Error in callback_back_to_help: %s", e)
         await event.answer("❌ خطا در بازگشت به منوی راهنما", alert=True)
+    raise events.StopPropagation
+
+
+@bot_is_offline
+@debounce_callback()
+async def help_os_page_callback(event: events.CallbackQuery.Event):
+    data = event.data.decode("utf-8")
+    platform = data.removeprefix("help_os:")
+    item = HELP_GUIDES.get(platform)
+    if item is None:
+        await event.answer("سیستم‌عامل شناخته نشد.", alert=True)
+        return
+
+    lang = await get_user_lang(event.sender_id)
+    text = await get_bot_text(
+        key=item["text_key"],
+        default=DEFAULT_BOT_TEXTS.get(item["text_key"], "راهنمای این سیستم هنوز تنظیم نشده است."),
+        lang=lang,
+    )
+    try:
+        await event.edit(text, buttons=help_platform_buttons(platform), link_preview=False)
+        await event.answer()
+    except MessageNotModifiedError:
+        await event.answer()
+    except Exception as exc:
+        logger.exception("Could not open %s help page for user %s: %s", platform, event.sender_id, exc)
+        await event.answer("❌ خطا در نمایش راهنما.", alert=True)
+    raise events.StopPropagation
+
+
+@bot_is_offline
+@debounce_callback()
+async def help_troubleshooting_callback(event: events.CallbackQuery.Event):
+    lang = await get_user_lang(event.sender_id)
+    text = await get_bot_text(
+        key=TROUBLESHOOTING_TEXT_KEY,
+        default=DEFAULT_BOT_TEXTS.get(TROUBLESHOOTING_TEXT_KEY, "راهنمای رفع مشکل هنوز تنظیم نشده است."),
+        lang=lang,
+    )
+    try:
+        await event.edit(text, buttons=help_troubleshooting_buttons(), link_preview=False)
+        await event.answer()
+    except MessageNotModifiedError:
+        await event.answer()
+    except Exception as exc:
+        logger.exception("Could not open troubleshooting help for user %s: %s", event.sender_id, exc)
+        await event.answer("❌ خطا در نمایش راهنمای رفع مشکل.", alert=True)
     raise events.StopPropagation
 
 
@@ -144,11 +199,7 @@ async def help_menu_handler(event: Message):
 
     user_id = event.sender_id
     lang = await get_user_lang(user_id)
-    help_message_text = await get_bot_text(
-        key="help_message",
-        default=DEFAULT_BOT_TEXTS["help_message"],
-        lang=lang,
-    )
+    help_message_text = await _help_menu_text(lang)
     await send_message_draft(
         Kenzo,
         event.chat_id,
@@ -160,7 +211,7 @@ async def help_menu_handler(event: Message):
     await Kenzo.send_message(
         entity=user_id,
         message=help_message_text,
-        buttons=await get_help_buttons(user_id),
+        buttons=[*help_menu_buttons(), [home_back_button()]],
     )
     raise events.StopPropagation
 
@@ -173,6 +224,14 @@ def setup(kenzo: PluginContext) -> None:
     kenzo.add_event_handler(
         callback_back_to_help,
         events.CallbackQuery(data="backTOhelp"),
+    )
+    kenzo.add_event_handler(
+        help_os_page_callback,
+        events.CallbackQuery(pattern=rb"^help_os:(android|ios|windows|linux|mac)$"),
+    )
+    kenzo.add_event_handler(
+        help_troubleshooting_callback,
+        events.CallbackQuery(data="help_troubleshooting"),
     )
     kenzo.add_event_handler(
         help_download_user_callback,
