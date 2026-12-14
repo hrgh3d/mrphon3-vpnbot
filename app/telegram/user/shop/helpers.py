@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import random
 import time
 
@@ -591,8 +592,6 @@ async def create_vpn_purchase_for_user(
         f"**🔗 لینک‌های تکی انتخاب‌شده:**\n{single_config_links_text}" if single_config_links_text else ""
     )
     qr_file = create_qr_code(text=f"{primary_subscription_url}", filename=f"{code_service}.png")
-    if event is not None:
-        await event.delete()
     ip_limit_text = format_ip_limit(getattr(plan, "ip_limit", 0))
     volume_text = convert_storage(
         float(gig), getattr(plan, "plan_type", None), getattr(plan, "data_limit_reset_strategy", None)
@@ -635,28 +634,81 @@ async def create_vpn_purchase_for_user(
     )
 
     try:
+        service_saved, save_error = await ServiceCRUD().create_service(
+            code=code_service,
+            username=username,
+            enable=1,
+            in_panel=panel.code,
+            panel_userid=getattr(added_user, "id", None),
+            id=user_id,
+            package_size=gigabytes_to_bytes(float(gig)),
+            createtime=Time_Date()["stamp"],
+            expiration_time=plan_duration_to_expire(plan.duration),
+            data_limit_reset_strategy=plan.data_limit_reset_strategy
+            if plan and hasattr(plan, "data_limit_reset_strategy")
+            else "no_reset",
+            ip_limit=plan.ip_limit if plan and hasattr(plan, "ip_limit") else 0,
+            is_test=False,
+        )
+    except Exception as exc:
+        service_saved, save_error = False, str(exc)
+    if not service_saved:
+        # The panel user already exists and the wallet is debited. Do not report
+        # success or leave a charged, untracked service if the local DB write fails.
+        panel_user_id = getattr(added_user, "id", None)
+        if panel_user_id is not None:
+            try:
+                await PasarguardAPI(panel.base_url).remove_user_by_id(user_id=int(panel_user_id), token=panel.cookie)
+            except Exception:
+                logger.exception(
+                    "could not roll back panel user after service DB failure user=%s panel=%s panel_user=%s",
+                    user_id,
+                    panel.code,
+                    panel_user_id,
+                )
+        refunded = False
+        try:
+            await update_Money(user_id=user_id, Money=int(amount))
+            refunded = True
+        except Exception:
+            logger.exception("wallet refund failed after service DB write failure user=%s", user_id)
+        if discount_code:
+            try:
+                await DiscountCodeManager().release_discount_use(discount_code)
+            except Exception:
+                logger.exception("discount release failed after service DB write failure user=%s", user_id)
+        logger.error(
+            "service DB write failed after panel user creation user=%s panel=%s: %s",
+            user_id,
+            panel.code,
+            save_error,
+        )
+        with contextlib.suppress(Exception):
+            await clear_user(user_id)
+            await set_step(user_id, "home")
+        if event is not None:
+            refund_notice = (
+                "مبلغ پرداختی به کیف پول شما بازگردانده شد."
+                if refunded
+                else "بازگرداندن مبلغ با خطا روبه‌رو شد؛ لطفاً فوراً با پشتیبانی تماس بگیرید."
+            )
+            with contextlib.suppress(Exception):
+                await event.respond(
+                    f"❌ ثبت سرویس با خطا روبه‌رو شد. {refund_notice} "
+                    "اگر کانفیگ همچنان فعال است، با پشتیبانی تماس بگیرید.",
+                    buttons=await bhome_buttons(user_id, lang),
+                )
+        return False, "service_persistence_error"
+
+    try:
         user = await UserCRUD().read_user(user_id)
         if user and user.ref:
             await process_referral_reward_payout(user.ref, user_id, paid_amount=int(amount))
     except Exception as e:
         logger.error("Error processing referral rewards: %s", e)
 
-    await ServiceCRUD().create_service(
-        code=code_service,
-        username=username,
-        enable=1,
-        in_panel=panel.code,
-        panel_userid=getattr(added_user, "id", None),
-        id=user_id,
-        package_size=gigabytes_to_bytes(float(gig)),
-        createtime=Time_Date()["stamp"],
-        expiration_time=plan_duration_to_expire(plan.duration),
-        data_limit_reset_strategy=plan.data_limit_reset_strategy
-        if plan and hasattr(plan, "data_limit_reset_strategy")
-        else "no_reset",
-        ip_limit=plan.ip_limit if plan and hasattr(plan, "ip_limit") else 0,
-        is_test=False,
-    )
+    if event is not None:
+        await event.delete()
     await clear_user(user_id)
     await send_log_message(LogType.OTHER, message=log_text)
     await send_purchase_report(

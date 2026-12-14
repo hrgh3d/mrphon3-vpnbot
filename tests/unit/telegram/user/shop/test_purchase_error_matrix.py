@@ -33,6 +33,7 @@ class Env:
         self.balance = 0
         self.refunds: list[int] = []
         self.panel_calls = 0
+        self.panel_removals: list[int] = []
         self.panel_exc = panel_exc
         self.accepted = accepted
         self.messages: list[tuple[int, str]] = []
@@ -95,6 +96,9 @@ def _make_env(monkeypatch, env: Env):
                 sub_id="abc",
                 enable=True,
             )
+
+        async def remove_user_by_id(self, user_id, token):
+            env.panel_removals.append(user_id)
 
     async def send_message(user_id, msg, buttons=None, **kw):
         env.messages.append((user_id, msg if isinstance(msg, str) else str(msg)))
@@ -213,3 +217,41 @@ def test_purchase_timeout_refunds(monkeypatch):
     assert status is False
     assert payload == "panel_error"
     assert env.refunds == [PRICE]
+
+
+@pytest.mark.parametrize("db_failure", ["returned_error", "raised_exception"])
+def test_service_database_failure_refunds_and_removes_panel_user(monkeypatch, db_failure):
+    """A successful panel create followed by a failed local DB write must not be reported as success."""
+    env = Env()
+    _make_env(monkeypatch, env)
+    env.balance = PRICE
+
+    async def selected_links(_panel, _panel_userid):
+        return ""
+
+    async def create_service(_self, **_kwargs):
+        if db_failure == "raised_exception":
+            raise RuntimeError("simulated DB outage")
+        return False, "simulated DB outage"
+
+    async def get_bot_text(*_args, default: str, **_kwargs):
+        return default
+
+    async def noop(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(helpers, "get_selected_single_config_links_text", selected_links)
+    monkeypatch.setattr(helpers, "format_subscription_links_for_message", lambda *_args, **_kwargs: ("", "https://sub"))
+    monkeypatch.setattr(helpers, "create_qr_code", lambda **_kwargs: None)
+    monkeypatch.setattr(helpers, "get_bot_text", get_bot_text)
+    monkeypatch.setattr(helpers.ServiceCRUD, "create_service", create_service)
+    monkeypatch.setattr(helpers, "clear_user", noop)
+    monkeypatch.setattr(helpers, "set_step", noop)
+
+    status, payload = _buy()
+
+    assert status is False
+    assert payload == "service_persistence_error"
+    assert env.refunds == [PRICE]
+    assert env.balance == PRICE
+    assert env.panel_removals == [99]
