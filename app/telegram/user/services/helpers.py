@@ -286,6 +286,23 @@ async def edit_message_with_qr(event, text, qr_url, buttons=None, invert_media=T
     )
 
 
+def normalize_user_expiry(value) -> datetime | None:
+    """Normalize Pasarguard's datetime-or-Unix expiry field to an aware UTC datetime."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+    if isinstance(value, int | float):
+        return datetime.fromtimestamp(value, tz=UTC)
+    if isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value)
+        except ValueError:
+            return datetime.fromtimestamp(float(value), tz=UTC)
+        return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+    raise TypeError(f"Unsupported Pasarguard expiry type: {type(value).__name__}")
+
+
 async def build_service_info_message_text(serv_msg, info_panel, user: UserResponse) -> tuple[str, str]:
     """English docstring for build_service_info_message_text."""
     subscription_url = user.subscription_url
@@ -296,6 +313,7 @@ async def build_service_info_message_text(serv_msg, info_panel, user: UserRespon
     display_subscription_url, tunnel_url_text, primary_subscription_url = resolve_subscription_display_urls(
         info_panel, subscription_url, tunnel_subscription_url
     )
+    expiry_datetime = normalize_user_expiry(user.expire)
     total_remain = user.data_limit - user.used_traffic
     status_texts = {
         "active": "✅ فعال",
@@ -322,10 +340,8 @@ async def build_service_info_message_text(serv_msg, info_panel, user: UserRespon
         reset_strategy_fa = {"day": "روزانه", "week": "هفتگی", "month": "ماهانه", "year": "سالانه"}.get(
             serv_msg.data_limit_reset_strategy, "دوره‌ای"
         )
-        now = datetime.now()
-        if user.expire is not None and user.expire.tzinfo is not None:
-            now = datetime.now(UTC)
-        remaining_days = (user.expire - now).days if user.expire is not None else 0
+        now = datetime.now(UTC)
+        remaining_days = (expiry_datetime - now).days if expiry_datetime is not None else 0
         if remaining_days < 0:
             remaining_days = 0
         daily_limit_bytes = user.data_limit
@@ -356,7 +372,7 @@ async def build_service_info_message_text(serv_msg, info_panel, user: UserRespon
 
     ip_limit_text = format_ip_limit(getattr(serv_msg, "ip_limit", 0))
     status_value = status_texts.get(user.status.lower(), "نامشخص")
-    expiry_date_value = "♾️ نامحدود" if user.expire is None else timestamp_to_persian_expiry(user.expire.timestamp())
+    expiry_date_value = "♾️ نامحدود" if expiry_datetime is None else timestamp_to_persian_expiry(expiry_datetime)
     last_connection_value = relative_time(user.online_at) if user.online_at else ""
     edit_at_value = relative_time(user.edit_at) if user.edit_at else ""
     lifetime_used_traffic_value = format_size(int(getattr(user, "lifetime_used_traffic", 0) or 0), decimal_places=2)
