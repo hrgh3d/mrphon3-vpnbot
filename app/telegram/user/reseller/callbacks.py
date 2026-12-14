@@ -54,6 +54,7 @@ from app.services.reseller.purchase import buy_reseller_open, reseller_sale_open
 from app.services.reseller.usage_cap import parse_usage_cap_gb, set_reseller_usage_cap, usage_cap_menu_text
 from app.telegram.keyboards import reseller as rs_buttons
 from app.telegram.keyboards.home import bhome_buttons
+from app.telegram.shared.guards.safe_callback import guard_callback
 from app.telegram.shared.reseller_plan_guides import (
     ADDON_NAMES,
     ADDON_TOKEN_OF,
@@ -1201,7 +1202,7 @@ async def reseller_capacity_custom_message(event: Message):
 
 def register(client):
     client.add_event_handler(
-        reseller_buy_callback,
+        guard_callback(reseller_buy_callback),
         events.CallbackQuery(pattern=rb"^Reseller(Buy|Panel|Plan|My|Account)_"),
     )
     client.add_event_handler(

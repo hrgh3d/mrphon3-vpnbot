@@ -19,6 +19,7 @@ from app.telegram.keyboards.buy import (
 )
 from app.telegram.keyboards.home import bhome_buttons
 from app.telegram.shared.guards.callback_guards import notify_session_expired
+from app.telegram.shared.guards.safe_callback import guard_callback
 from app.telegram.shared.utils.maintenance import bot_is_offline
 from app.telegram.shared.utils.username import (
     UsernameLookupError,
@@ -275,15 +276,24 @@ async def confirm_buy_callback(event: events.CallbackQuery.Event):
 
 
 def register(client):
-    client.add_event_handler(back_to_panels_callback, events.CallbackQuery(data="backtopanels"))
-    client.add_event_handler(buy_vpn_panel_callback, events.CallbackQuery(pattern=rb"^BuyVPN_"))
+    client.add_event_handler(guard_callback(back_to_panels_callback), events.CallbackQuery(data="backtopanels"))
+    client.add_event_handler(guard_callback(buy_vpn_panel_callback), events.CallbackQuery(pattern=rb"^BuyVPN_"))
     client.add_event_handler(
-        select_duration_group_for_buy_callback, events.CallbackQuery(pattern=rb"^SelectDurationGroupForBuy:")
+        guard_callback(select_duration_group_for_buy_callback),
+        events.CallbackQuery(pattern=rb"^SelectDurationGroupForBuy:"),
     )
-    client.add_event_handler(select_plan_for_buy_callback, events.CallbackQuery(pattern=rb"^SelectPlan_"))
-    client.add_event_handler(custom_buy_callback, events.CallbackQuery(pattern=rb"^CustomBuy_"))
-    client.add_event_handler(retry_buy_username_callback, events.CallbackQuery(data="retry_buy_username"))
-    client.add_event_handler(generate_buy_username_callback, events.CallbackQuery(data="generate_username"))
-    client.add_event_handler(apply_buy_discount_callback, events.CallbackQuery(pattern=rb"^ApplyCodeTakhfif"))
-    client.add_event_handler(confirm_discounted_buy_callback, events.CallbackQuery(data="Confirm_buy"))
-    client.add_event_handler(confirm_buy_callback, events.CallbackQuery(pattern=rb"^confirm_purchase_"))
+    client.add_event_handler(
+        guard_callback(select_plan_for_buy_callback), events.CallbackQuery(pattern=rb"^SelectPlan_")
+    )
+    client.add_event_handler(guard_callback(custom_buy_callback), events.CallbackQuery(pattern=rb"^CustomBuy_"))
+    client.add_event_handler(
+        guard_callback(retry_buy_username_callback), events.CallbackQuery(data="retry_buy_username")
+    )
+    client.add_event_handler(
+        guard_callback(generate_buy_username_callback), events.CallbackQuery(data="generate_username")
+    )
+    client.add_event_handler(
+        guard_callback(apply_buy_discount_callback), events.CallbackQuery(pattern=rb"^ApplyCodeTakhfif")
+    )
+    client.add_event_handler(guard_callback(confirm_discounted_buy_callback), events.CallbackQuery(data="Confirm_buy"))
+    client.add_event_handler(guard_callback(confirm_buy_callback), events.CallbackQuery(pattern=rb"^confirm_purchase_"))

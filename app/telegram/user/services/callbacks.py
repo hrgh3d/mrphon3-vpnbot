@@ -60,6 +60,7 @@ from app.telegram.keyboards.buy import (
 from app.telegram.keyboards.home import bhome_buttons
 from app.telegram.keyboards.services import create_inline_service_buttons
 from app.telegram.shared.guards.callback_guards import notify_session_expired, run_service_callback_guards
+from app.telegram.shared.guards.safe_callback import guard_callback
 from app.telegram.shared.keyboards.duration_buttons import build_duration_selection_button_rows
 from app.telegram.shared.keyboards.panel_buttons import (
     build_time_upgrade_select_buttons,
@@ -99,6 +100,20 @@ from app.utils.text.default_texts import DEFAULT_BOT_TEXTS
 from config import ADMIN_ID
 
 logger = get_logger(__name__)
+
+
+def _is_no_plans_row(buttons) -> bool:
+    """True when a button builder returned the single informational 'no plans' row.
+
+    Rendering it would leave the customer with a dead button: there is no
+    handler for ``no_plans`` because it is meant to short-circuit into an alert.
+    """
+    if not buttons or len(buttons) != 1 or not buttons[0]:
+        return False
+    data = getattr(buttons[0][0], "data", b"")
+    if isinstance(data, bytes | bytearray):
+        data = data.decode("utf-8", "ignore")
+    return data == "no_plans"
 
 
 async def service_callback_filter(event: events.CallbackQuery.Event) -> bool:
@@ -293,10 +308,13 @@ async def service_callback_handler(event: events.CallbackQuery.Event, data: str 
 
                 await set_step(event.sender_id, "selectTamdid")
                 await set_data(event.sender_id, "ConfigID", selected_code)
-                await event.edit(
-                    renewal_text,
-                    buttons=await generate_volume_buttons_tamdid(config_code=result.code, sender_id=event.sender_id),
+                _volume_buttons = await generate_volume_buttons_tamdid(
+                    config_code=result.code, sender_id=event.sender_id
                 )
+                if _is_no_plans_row(_volume_buttons):
+                    await event.answer("❌ هیچ پلنی برای این پنل موجود نیست!", alert=True)
+                    return
+                await event.edit(renewal_text, buttons=_volume_buttons)
 
             await set_data(event.sender_id, "panel", result.in_panel)
 
@@ -347,12 +365,13 @@ async def service_callback_handler(event: events.CallbackQuery.Event, data: str 
                 "{panel_name}", panel_name
             )
 
-        await event.edit(
-            renewal_text,
-            buttons=await generate_volume_buttons_tamdid(
-                config_code=result.code, duration_group=[duration_value], sender_id=event.sender_id
-            ),
+        _volume_buttons = await generate_volume_buttons_tamdid(
+            config_code=result.code, duration_group=[duration_value], sender_id=event.sender_id
         )
+        if _is_no_plans_row(_volume_buttons):
+            await event.answer("❌ هیچ پلنی برای این پنل موجود نیست!", alert=True)
+            return
+        await event.edit(renewal_text, buttons=_volume_buttons)
         await set_step(event.sender_id, "selectTamdid")
 
     elif data.startswith("SelectPlanTamdid_"):
@@ -504,6 +523,9 @@ async def service_callback_handler(event: events.CallbackQuery.Event, data: str 
         else:
             try:
                 panel = await PanelsManager().get_panel_by_code(code=panelcode)
+                if panel is None:
+                    await event.answer("❌ پنل این سرویس یافت نشد. مبلغی کسر نشد.", alert=True)
+                    return
 
                 async def _renew_on_panel():
                     get_User = await PasarguardAPI(panel.base_url).get_user_by_id(
@@ -665,6 +687,10 @@ async def service_callback_handler(event: events.CallbackQuery.Event, data: str 
                     await event.answer("❌ ظرفیت استفاده از این کد تخفیف تمام شده است.", alert=True)
                 if claimed:
                     panel = await PanelsManager().get_panel_by_code(code=panelcode)
+                    if panel is None:
+                        await DiscountCodeManager().release_discount_use(code_takhfif)
+                        await event.answer("❌ پنل این سرویس یافت نشد. مبلغی کسر نشد.", alert=True)
+                        return
 
                     async def _renew_on_panel():
                         get_User = await PasarguardAPI(panel.base_url).get_user_by_id(
@@ -1072,6 +1098,9 @@ async def service_callback_handler(event: events.CallbackQuery.Event, data: str 
         service, serv_msg = await ServiceCRUD().get_service(code=service_code)
         if not service or await _deny_unless_service_owner_or_admin(event, serv_msg):
             return
+        if InfoPanel is None:
+            await event.answer("❌ پنل این سرویس یافت نشد. با پشتیبانی تماس بگیرید.", alert=True)
+            return
         panel_userid = require_panel_userid(serv_msg)
         revoke = await PasarguardAPI(InfoPanel.base_url).modify_user_by_id(
             user_id=panel_userid,
@@ -1110,6 +1139,9 @@ async def service_callback_handler(event: events.CallbackQuery.Event, data: str 
         InfoPanel = await PanelsManager().get_panel_by_code(code=panel_code)
         service, serv_msg = await ServiceCRUD().get_service(code=service_code)
         if not service or await _deny_unless_service_owner_or_admin(event, serv_msg):
+            return
+        if InfoPanel is None:
+            await event.answer("❌ پنل این سرویس یافت نشد. با پشتیبانی تماس بگیرید.", alert=True)
             return
         revoke = await PasarguardAPI(InfoPanel.base_url).revoke_user_subscription(
             username=serv_msg.username, token=InfoPanel.cookie
@@ -1225,6 +1257,9 @@ async def service_callback_handler(event: events.CallbackQuery.Event, data: str 
         else:
             _, panel_id = await ServiceCRUD().get_service(code=service_code)
             InfoPanel = await PanelsManager().get_panel_by_code(panel_id.in_panel)
+            if InfoPanel is None:
+                await event.answer("❌ پنل این سرویس یافت نشد. مبلغی کسر نشد.", alert=True)
+                return
 
             async def _add_volume_on_panel():
                 get_User: UserResponse = await PasarguardAPI(InfoPanel.base_url).get_user_by_id(
@@ -1333,6 +1368,9 @@ async def service_callback_handler(event: events.CallbackQuery.Event, data: str 
         else:
             _, panel_id = await ServiceCRUD().get_service(code=service_code)
             InfoPanel = await PanelsManager().get_panel_by_code(panel_id.in_panel)
+            if InfoPanel is None:
+                await event.answer("❌ پنل این سرویس یافت نشد. مبلغی کسر نشد.", alert=True)
+                return
 
             async def _extend_on_panel():
                 get_User: UserResponse = await PasarguardAPI(InfoPanel.base_url).get_user_by_id(
@@ -1386,6 +1424,9 @@ async def service_callback_handler(event: events.CallbackQuery.Event, data: str 
         if not _stats or await _deny_unless_service_owner_or_admin(event, SERVICE):
             return
         PANEL = await PanelsManager().get_panel_by_code(code=SERVICE.in_panel)
+        if PANEL is None:
+            await event.answer("❌ پنل این سرویس یافت نشد. با پشتیبانی تماس بگیرید.", alert=True)
+            return
         Get_user = await PasarguardAPI(PANEL.base_url).get_user_by_id(
             user_id=require_panel_userid(SERVICE), token=PANEL.cookie
         )
@@ -1426,4 +1467,6 @@ async def service_callback_handler(event: events.CallbackQuery.Event, data: str 
 
 
 def register(client):
-    client.add_event_handler(service_callback_handler, events.CallbackQuery(func=service_callback_filter))
+    client.add_event_handler(
+        guard_callback(service_callback_handler), events.CallbackQuery(func=service_callback_filter)
+    )

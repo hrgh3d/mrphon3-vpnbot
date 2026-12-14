@@ -51,8 +51,18 @@ async def callback_noop_ghost(event: events.CallbackQuery.Event) -> None:
     await event.answer(message="👻", alert=False)
 
 
+@bot_is_offline
+async def callback_no_compatible_plans(event: events.CallbackQuery.Event) -> None:
+    """The 'no matching plan' row in the renewal keyboard is informational only."""
+    await event.answer(
+        message="برای این سرویس در حال حاضر پلن هم‌نوعی برای تمدید موجود نیست.",
+        alert=True,
+    )
+
+
 def setup(kenzo: PluginContext) -> None:
     kenzo.add_event_handler(data_cancel_callback, events.CallbackQuery(data="DataCancel"))
     kenzo.add_event_handler(session_restart_callback, events.CallbackQuery(data=SESSION_RESTART_CALLBACK))
     kenzo.add_event_handler(callback_noop_disabled, events.CallbackQuery(data="none"))
     kenzo.add_event_handler(callback_noop_ghost, events.CallbackQuery(data="no_action"))
+    kenzo.add_event_handler(callback_no_compatible_plans, events.CallbackQuery(data="no_compatible_plans"))
