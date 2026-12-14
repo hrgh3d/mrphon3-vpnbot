@@ -20,8 +20,31 @@ from .common import (
     styled_copy_button,
     styled_webview_button,
 )
+from .registry import KEYBOARD_BUTTON_DEFAULTS
 
 logger = get_logger(__name__)
+
+
+async def build_service_delivery_link_rows(link: str, service_code: str) -> list[KeyboardInlineButtonRow]:
+    """Subscription-copy row first, then the independent-config download action."""
+    keyboard_crud = KeyboardButtonCRUD()
+    copy_text, copy_style = await _get_keyboard_button_config(
+        keyboard_crud,
+        "in.ms.copy_link",
+        KEYBOARD_BUTTON_DEFAULTS["in.ms.copy_link"],
+        default_style="success",
+    )
+    configs_text, configs_style = await _get_keyboard_button_config(
+        keyboard_crud,
+        "in.ms.sub_links.get_all",
+        KEYBOARD_BUTTON_DEFAULTS["in.ms.sub_links.get_all"],
+    )
+    return [
+        KeyboardInlineButtonRow([styled_copy_button(copy_text, link, copy_style)]),
+        KeyboardInlineButtonRow(
+            [styled_callback_button(configs_text, f"get_single_links:{service_code}", configs_style)]
+        ),
+    ]
 
 
 async def create_inline_service_buttons(services, panel=None, settings=None, admin=False, link=None, status=None):
@@ -34,7 +57,12 @@ async def create_inline_service_buttons(services, panel=None, settings=None, adm
     change_link_text, change_link_style = await _get_keyboard_button_config(
         keyboard_crud, "in.ms.change_link", "🔗 تغییر لینک"
     )
-    copy_link_text, copy_link_style = await _get_keyboard_button_config(keyboard_crud, "in.ms.copy_link", "🔗 کپی لینک")
+    copy_link_text, copy_link_style = await _get_keyboard_button_config(
+        keyboard_crud,
+        "in.ms.copy_link",
+        KEYBOARD_BUTTON_DEFAULTS["in.ms.copy_link"],
+        default_style="success",
+    )
     info_text, info_style = await _get_keyboard_button_config(keyboard_crud, "in.ms.info", "⚙️ نمایش اطلاعات بیشتر")
     extra_volume_text, extra_volume_style = await _get_keyboard_button_config(
         keyboard_crud, "in.ms.extra_volume", "♾️ حجم اضافه"
@@ -201,14 +229,21 @@ async def create_inline_service_buttons(services, panel=None, settings=None, adm
         first_row_buttons.append(change_link)
     if admin or (settings.sub_mode and panel_button_enabled(get_panel, "btn_change_sub")):
         first_row_buttons.append(change_sub)
-    if admin or (settings.copy_link_mode and panel_button_enabled(get_panel, "btn_copy_link")):
+    if admin:
         first_row_buttons.append(copy_link)
 
     rows = []
-    if first_row_buttons:
-        rows.append(KeyboardInlineButtonRow(first_row_buttons))
-    if admin or (settings.info_mode and panel_button_enabled(get_panel, "btn_info")):
-        rows.append(KeyboardInlineButtonRow([web]))
+    if admin:
+        if first_row_buttons:
+            rows.append(KeyboardInlineButtonRow(first_row_buttons))
+        if settings.info_mode and panel_button_enabled(get_panel, "btn_info"):
+            rows.append(KeyboardInlineButtonRow([web]))
+    else:
+        # Keep the subscription action first and make individual configs a
+        # separate, immediately visible option on every user's service page.
+        rows.extend(await build_service_delivery_link_rows(link or "", str(services.code)))
+        if first_row_buttons:
+            rows.append(KeyboardInlineButtonRow(first_row_buttons))
 
     # Support starts from the service page with that service already selected. Its
     # colour mirrors the service state, so an expired service is red before opening.

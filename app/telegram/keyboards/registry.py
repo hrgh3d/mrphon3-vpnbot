@@ -20,7 +20,7 @@ KEYBOARD_BUTTON_TITLES = {
     "bt.menu_miniapp_open": "دکمه شیشه‌ای باز کردن اپلیکیشن",
     "in.ms.change_sub": "تغییر ساب",
     "in.ms.change_link": "تغییر لینک",
-    "in.ms.copy_link": "کپی لینک",
+    "in.ms.copy_link": "کپی لینک ساب",
     "in.ms.info": "نمایش اطلاعات بیشتر",
     "in.ms.extra_volume": "حجم اضافه",
     "in.ms.extend_time": "تمدید زمان",
@@ -37,7 +37,7 @@ KEYBOARD_BUTTON_TITLES = {
     "in.ms.renew.confirm": "تأیید تمدید اکانت",
     "in.ms.sub_links.prev": "صفحه قبلی (لینک‌ها)",
     "in.ms.sub_links.next": "صفحه بعدی (لینک‌ها)",
-    "in.ms.sub_links.get_all": "دریافت همه لینک‌ها",
+    "in.ms.sub_links.get_all": "دریافت کانفیگ‌های تکی",
     "in.ms.sub_links.back": "بازگشت (لینک‌های دیگر)",
     "in.balance.crypto": "پرداخت ارزی",
     "in.balance.stars": "پرداخت با استارز",
@@ -104,6 +104,7 @@ for _provider in GATEWAYS.values():
 
 KEYBOARD_BUTTON_DEFAULT_STYLES = {
     "in.buy.topup": ("success", None),
+    "in.ms.copy_link": ("success", None),
     "bt.menu_miniapp": ("primary", None),
     "bt.menu_miniapp_open": ("primary", None),
     "bt.menu_my_services": ("primary", 5895443668663275064),

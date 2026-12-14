@@ -111,6 +111,21 @@ async def test_report_button_keeps_the_default_style(status):
     assert button.style is None
 
 
+async def test_user_service_page_prioritizes_subscription_copy_then_individual_configs():
+    markup = await _markup("active")
+
+    first, second = markup.rows[:2]
+    copy_button = first.buttons[0]
+    configs_button = second.buttons[0]
+
+    assert copy_button.text == "📋 برای کپی لینک ساب کلیک کنید"
+    assert copy_button.type.__class__.__name__ == "InlineButtonTypeCopy"
+    assert copy_button.type.copy_text == "https://example.com/sub"
+    assert copy_button.style.bg_success is True
+    assert configs_button.text == "📥 دریافت کانفیگ‌های تکی"
+    assert configs_button.type.data == b"get_single_links:1234"
+
+
 async def test_admin_service_page_has_no_report_button():
     markup = await services_keyboard.create_inline_service_buttons(
         SERVICE,
