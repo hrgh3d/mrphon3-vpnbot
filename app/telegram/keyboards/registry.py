@@ -64,7 +64,7 @@ KEYBOARD_BUTTON_TITLES = {
     "in.buy.default_username": "اسم پیشفرض ربات",
     "in.buy.retry_username": "تغییر مجدد نام کانفیگ",
     "in.buy.custom": "خرید حجم و زمان دلخواه",
-    "in.buy.empty_list": "خرید (بدون سرویس)",
+    "in.buy.empty_list": "خرید سرویس VPN",
     "in.rs.show_creds": "نمایش رمز ورود",
     "in.rs.change_password": "تغییر رمز عبور",
     "in.rs.resume": "فعال‌سازی پنل",

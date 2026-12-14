@@ -396,6 +396,74 @@ async def start_direct_pay_topup(event) -> bool:
     return True
 
 
+async def start_direct_pay_manual_card(
+    event, *, amount: int, payload: dict[str, Any], display_message_id: int | None = None
+) -> bool:
+    """Start a VPN purchase by showing manual card details immediately.
+
+    This is deliberately separate from the wallet shortfall flow: purchase plans
+    can go straight to the configured card, without a confirmation screen,
+    payment-method picker, or phone-number prompt.
+    """
+    user_id = int(event.sender_id)
+    if not await is_direct_pay_enabled():
+        return False
+
+    settings, user = await asyncio.gather(
+        SettingsManager().get_settings(),
+        UserCRUD().read_user(user_id),
+    )
+    from app.telegram.admin.settings_payment.texts import is_manual_card_visible
+
+    if not settings or not is_manual_card_visible(settings, user):
+        message = "پرداخت کارت‌به‌کارت در حال حاضر فعال نیست."
+        if hasattr(event, "answer"):
+            await event.answer(message, alert=True)
+        else:
+            await event.respond(message)
+        return True
+
+    amount = int(amount)
+    minimum = int(getattr(settings, "manual_deposit_min", 0) or 0)
+    maximum = int(getattr(settings, "manual_deposit_max", 0) or 0)
+    if amount <= 0 or (minimum and amount < minimum) or (maximum and amount > maximum):
+        message = "مبلغ این پلن خارج از محدوده پرداخت کارت‌به‌کارت است. لطفاً با پشتیبانی تماس بگیرید."
+        if hasattr(event, "answer"):
+            await event.answer(message, alert=True)
+        else:
+            await event.respond(message)
+        return True
+
+    await direct_pay_store.save_pending(
+        user_id=user_id,
+        kind=direct_pay_store.KIND_VPN,
+        amount=amount,
+        topup_amount=amount,
+        payload=payload,
+    )
+    await clear_user(user_id)
+    volume = str(payload.get("volume") or "")
+    product_label = str(payload.get("product_label") or "خرید سرویس VPN")
+    await asyncio.gather(
+        set_data(user_id, REDIS_DIRECT_PAY_ACTIVE, "1"),
+        set_data(user_id, REDIS_MABLAGH, amount),
+        set_data(user_id, REDIS_DIRECT_PAY_AMOUNT, amount),
+        set_data(user_id, REDIS_DIRECT_PAY_KIND, direct_pay_store.KIND_VPN),
+        set_data(user_id, "direct_pay_product_label", product_label),
+        set_data(user_id, "direct_pay_volume", volume),
+    )
+
+    # Import lazily to avoid coupling the shared billing helpers to Telegram UI.
+    from app.telegram.user.balance import states
+    from app.telegram.user.balance.messages import manual_card_send_channel_info
+
+    if display_message_id:
+        await set_data(user_id, states.BALANCE_FLOW_MSG_STEP, int(display_message_id))
+    await manual_card_send_channel_info(event, amount, edit=True)
+    await set_step(user_id=user_id, step=states.STEP_CART_B_CART2)
+    return True
+
+
 async def is_direct_pay_active(user_id: int) -> bool:
     return bool(await get_data(user_id, REDIS_DIRECT_PAY_ACTIVE))
 

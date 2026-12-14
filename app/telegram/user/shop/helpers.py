@@ -22,9 +22,11 @@ from app.db.crud.user import UserCRUD, debit_Money_if_sufficient, update_Money
 from app.logger import LogType, get_logger
 from app.services.billing.direct_pay_flow import (
     build_insufficient_balance_message,
+    build_vpn_payload_from_session,
     create_balance_button,
     invoice_shortfall_notice,
     is_direct_pay_enabled,
+    start_direct_pay_manual_card,
     start_direct_pay_topup,
 )
 from app.services.billing.direct_pay_store import KIND_VPN
@@ -60,6 +62,8 @@ from app.telegram.shared.keyboards.plan_buttons import build_plan_inline_button
 from app.telegram.shared.utils.logging import send_log_message
 from app.telegram.shared.utils.media import respond_with_photo_and_text, send_photo_and_text_to_user
 from app.telegram.shared.utils.username import (
+    UsernameLookupError,
+    generate_unique_username,
     handle_buy_username_conflict,
     is_panel_username_conflict,
 )
@@ -171,6 +175,53 @@ async def resolve_buy_plan_from_session(user_id: int):
 
 async def clear_custom_buy_session(user_id: int) -> None:
     await delete_data_many(user_id, ("custom_days", "custom_price", "custom_ip_limit"))
+
+
+async def start_direct_vpn_purchase(event, *, display_message_id: int | None = None) -> bool:
+    """Generate a username and open the manual-card payment screen for the selected plan."""
+    user_id = event.sender_id
+    if not await is_direct_pay_enabled():
+        return False
+
+    session = await get_data_many(user_id, ("panel", "gig"))
+    panel_code = session.get("panel")
+    gig = session.get("gig")
+    panel = await PanelsManager().get_panel_by_code(code=panel_code)
+    plan = await resolve_buy_plan_from_session(user_id)
+    if not panel or gig is None or plan is None:
+        await event.answer("اطلاعات پلن کامل نیست. لطفاً دوباره پلن را انتخاب کنید.", alert=True)
+        return True
+
+    try:
+        username = await generate_unique_username(panel)
+    except UsernameLookupError:
+        message = "امکان ساخت نام کاربری خودکار نیست؛ لطفاً کمی بعد دوباره تلاش کنید."
+        if hasattr(event, "answer"):
+            await event.answer(message, alert=True)
+        else:
+            await event.respond(message)
+        return True
+
+    sticky = await get_sticky_discount(user_id)
+    amount = discounted_price(plan.price, sticky.discount_percentage) if sticky else int(plan.price)
+    if sticky:
+        await set_data(user_id, "codetakhfif", sticky.code)
+    else:
+        await set_data(user_id, "codetakhfif", None)
+    await set_data(user_id, "username", username)
+
+    volume = convert_storage(
+        float(gig), getattr(plan, "plan_type", None), getattr(plan, "data_limit_reset_strategy", None)
+    )
+    product_label = getattr(plan, "name", None) or "خرید سرویس VPN"
+    payload = await build_vpn_payload_from_session(user_id)
+    payload.update({"product_label": product_label, "volume": volume})
+    return await start_direct_pay_manual_card(
+        event,
+        amount=amount,
+        payload=payload,
+        display_message_id=display_message_id,
+    )
 
 
 async def build_buy_panel_rows(panels: list) -> list:

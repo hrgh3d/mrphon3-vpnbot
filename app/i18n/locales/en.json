@@ -143,7 +143,7 @@
     "in.buy.default_username": "🎲 Bot's default name",
     "in.buy.retry_username": "🔄 Change config name again",
     "in.buy.custom": "🧩 Custom traffic and time",
-    "in.buy.empty_list": "🚀 Buy a V2Ray account",
+    "in.buy.empty_list": "🚀 Buy VPN service",
     "in.rs.show_creds": "🔑 Show login password",
     "in.rs.change_password": "🔄 Change password",
     "in.rs.resume": "▶️ Enable panel",

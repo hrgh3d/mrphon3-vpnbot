@@ -122,3 +122,71 @@ def test_topup_without_snapshot_is_refused(session: SimpleNamespace) -> None:
 
     assert asyncio.run(direct_pay_flow.start_direct_pay_topup(_event())) is False
     assert session.saved == []
+
+
+def test_plan_checkout_opens_manual_card_details_without_method_picker(
+    session: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.telegram.admin.settings_payment import texts as payment_texts
+    from app.telegram.user.balance import messages as balance_messages
+
+    settings = SimpleNamespace(manual_deposit_min=50, manual_deposit_max=5_000)
+    saved_steps: list[str] = []
+    shown_amounts: list[int] = []
+
+    async def get_settings(_self) -> SimpleNamespace:
+        return settings
+
+    async def read_user(_self, user_id: int) -> SimpleNamespace:
+        return SimpleNamespace(amount=0, language="fa")
+
+    def visible(_settings, _user) -> bool:
+        return True
+
+    async def show_card(_event, amount: int, *, edit: bool = False) -> None:
+        shown_amounts.append(amount)
+
+    async def no_method_picker(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("direct VPN checkout must not show the payment-method picker")
+
+    async def save_step(*_args: Any, step: str, **_kwargs: Any) -> None:
+        saved_steps.append(step)
+
+    async def answer(*_args: Any, **_kwargs: Any) -> None:
+        return None
+
+    monkeypatch.setattr(direct_pay_flow.SettingsManager, "get_settings", get_settings)
+    monkeypatch.setattr(direct_pay_flow.UserCRUD, "read_user", read_user)
+    monkeypatch.setattr(payment_texts, "is_manual_card_visible", visible)
+    monkeypatch.setattr(balance_messages, "manual_card_send_channel_info", show_card)
+    monkeypatch.setattr(direct_pay_flow, "create_inline_cartbcard", no_method_picker)
+    monkeypatch.setattr(direct_pay_flow, "set_step", save_step)
+
+    event = SimpleNamespace(sender_id=USER_ID, answer=answer)
+    payload = {"panel": "77777", "selected_plan_id": 5, "username": "vpn_user"}
+    assert (
+        asyncio.run(
+            direct_pay_flow.start_direct_pay_manual_card(
+                event,
+                amount=500,
+                payload=payload,
+                display_message_id=777,
+            )
+        )
+        is True
+    )
+
+    assert session.saved == [
+        {
+            "user_id": USER_ID,
+            "kind": direct_pay_store.KIND_VPN,
+            "amount": 500,
+            "topup_amount": 500,
+            "payload": payload,
+        }
+    ]
+    assert session.store[direct_pay_flow.REDIS_DIRECT_PAY_ACTIVE] == "1"
+    assert session.store[direct_pay_flow.REDIS_MABLAGH] == 500
+    assert session.store["balance_flow_msg_id"] == 777
+    assert shown_amounts == [500]
+    assert saved_steps == ["cart_b_cart2"]

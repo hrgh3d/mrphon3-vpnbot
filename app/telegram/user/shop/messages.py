@@ -58,6 +58,7 @@ from app.telegram.user.shop.helpers import (
     _user_lang,
     resolve_buy_plan_from_session,
     show_buy_vpn_plans,
+    start_direct_vpn_purchase,
 )
 from app.utils.formatting.conversions import convert_storage
 from app.utils.formatting.traffic import format_ip_limit
@@ -182,6 +183,11 @@ async def custom_buy_input_handler(event: Message):
                 "selected_plan_id": CUSTOM_PLAN_ID,
             },
         )
+        if await start_direct_vpn_purchase(
+            event,
+            display_message_id=int(msgid) if msgid else None,
+        ):
+            raise events.StopPropagation
         await set_step(user_id, "enter_username")
         username_message = await get_bot_text(
             key="enter_username_message",

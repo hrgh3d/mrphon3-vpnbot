@@ -41,6 +41,7 @@ from app.telegram.user.shop.helpers import (
     resolve_buy_plan_from_session,
     show_buy_service_selection,
     show_buy_vpn_plans,
+    start_direct_vpn_purchase,
 )
 from app.utils.text.bot_texts import get_bot_text
 from app.utils.text.default_texts import DEFAULT_BOT_TEXTS
@@ -132,6 +133,9 @@ async def select_plan_for_buy_callback(event: events.CallbackQuery.Event):
     await clear_custom_buy_session(event.sender_id)
     await set_data(event.sender_id, "gig", plan.storage)
     await set_data(event.sender_id, "selected_plan_id", plan_id)
+
+    if await start_direct_vpn_purchase(event):
+        raise events.StopPropagation
 
     panel_code = await get_data(event.sender_id, "panel")
     await PanelsManager().get_panel_by_code(code=panel_code)

@@ -276,6 +276,16 @@ async def manual_card_send_channel_info(event, amount_toman: int, *, edit: bool 
         lang="fa",
     )
     text = text_template.format(**placeholders)
+    if await is_direct_pay_active(event.sender_id):
+        product_label, volume = await asyncio.gather(
+            get_data(event.sender_id, "direct_pay_product_label"),
+            get_data(event.sender_id, "direct_pay_volume"),
+        )
+        product_lines = [f"🛍 {product_label}"] if product_label else []
+        if volume:
+            product_lines.append(f"📦 {volume}")
+        if product_lines:
+            text = "\n".join(product_lines) + "\n\n" + text
     buttons = await keyboards.manual_card_channel_info_rows()
     flow_msg_id = await get_balance_flow_message_id(event.sender_id, event)
     event_msg_id = getattr(event, "message_id", None)
